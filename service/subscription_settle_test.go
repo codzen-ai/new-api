@@ -254,7 +254,7 @@ func TestRecalculateTaskQuota_SubscriptionOverrunCapsPlan(t *testing.T) {
 	task := makeTask(userID, channelID, preConsumed, tokenID, BillingSourceSubscription, sub.Id)
 	require.NoError(t, model.DB.Create(task).Error)
 
-	RecalculateTaskQuota(ctx, task, actualQuota, common.NewMessage("subscription overrun settle"))
+	RecalculateTaskQuota(ctx, task, TaskSettlement{ActualQuota: actualQuota, Reason: common.NewMessage("subscription overrun settle")})
 
 	assert.Equal(t, int64(1000), getSubscriptionUsed(t, sub.Id))
 	assert.Equal(t, actualQuota, task.Quota)
