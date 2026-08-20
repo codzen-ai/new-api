@@ -120,6 +120,7 @@
     "Nested JSON: group →": "Nested JSON: group →",
     "Per-group model ratio": "Per-group model ratio",
     "sets the final model ratio for that group (the group ratio no longer applies to that model). Only affects token-ratio billed models.": "sets the final model ratio for that group (the group ratio no longer applies to that model). Only affects token-ratio billed models.",
+    "These models are billed by fixed price or expression, so the ratio set here will not take effect: {{models}}": "これらのモデルは固定価格または式で課金されるため、ここで設定した倍率は反映されません：{{models}}",
     "{{operation}} (ID: {{id}})": "{{operation}}（ID: {{id}}）",
     "{{percent}}% OFF": "{{percent}}% オフ",
     "{{percent}}% used": "{{percent}}% 使用済み",
