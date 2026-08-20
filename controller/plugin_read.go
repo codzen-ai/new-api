@@ -191,7 +191,7 @@ func pluginReadScope(pinned jsplugin.PinnedRoute, params map[string]string, grou
 			if route.Source != "models" {
 				continue
 			}
-			priced := policy.acceptUnsetPrice || helper.HasModelBillingConfig(ability.Model)
+			priced := policy.acceptUnsetPrice || helper.HasModelBillingConfig(ability.Model, []string{ability.Group})
 			served, declared, known := model.ResolveTaskPluginModel(pinned.Generation, ability.Model, plugin.Meta.Models)
 			relay := dto.AdvancedCustomConfig{Routes: jsplugin.ModelRelayRoutes(plugin.Meta, other.PluginRoutes, ability.Model, declared)}
 			if task, _ := jsplugin.TaskModelBinding(plugin.Meta, declared); known && task && !policy.acceptUnsetPrice {
