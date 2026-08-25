@@ -290,7 +290,7 @@ func ListModels(c *gin.Context, modelType int) {
 	for _, modelName := range models {
 		priced, scoped := prices[modelName]
 		if !scoped && !policy.acceptUnsetPrice {
-			priced = helper.HasModelBillingConfig(modelName, ownerGroups)
+			priced = helper.HasModelBillingConfig(modelName)
 		}
 		if !policy.allows(modelName, priced) {
 			continue
