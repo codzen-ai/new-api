@@ -2580,7 +2580,7 @@
     "Explicit cache storage charges": "Frais de stockage du cache explicite",
     "Export": "Exporter",
     "Export logs": "Exporter les journaux",
-    "Export CSV": "Exporter en CSV",
+    "Export statement": "Exporter le relevé",
     "Export snapshot": "Exporter l’instantané",
     "Exported {{count}} logs": "{{count}} entrées exportées",
     "Expose ratio API": "Exposer l'API de ratio",
