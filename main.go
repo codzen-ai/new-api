@@ -367,8 +367,8 @@ func InitResources() error {
 		if err := model.MigrateSensitiveWords(); err != nil {
 			common.SysError(common.LogText("failed to migrate sensitive words: %s", err.Error()))
 		}
-		if err := model.MigrateMuleRouterChannelType(); err != nil {
-			common.SysError("failed to migrate MuleRouter channel type: " + err.Error())
+		if err := model.MigrateMuleRouterChannelsToTaskPlugin(); err != nil {
+			common.SysError(common.LogText("failed to migrate MuleRouter channels to the task plugin: %s", err.Error()))
 		}
 	}
 	model.InitOptionMap()
