@@ -25,7 +25,6 @@ import {
   CHANNEL_TYPE_TASK_PLUGIN,
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
-  CHANNEL_TYPE_MULEROUTER,
   CHANNEL_STATUS,
   ERROR_MESSAGES,
   FIELD_PASSTHROUGH_TYPES,
@@ -41,11 +40,6 @@ import {
   stringifyAdvancedCustomConfig,
   validateAdvancedCustomConfig,
 } from './advanced-custom'
-import {
-  parseMuleRouterConfig,
-  stringifyMuleRouterConfig,
-  validateMuleRouterConfig,
-} from './mulerouter'
 import { readTaskExtendPluginKeys } from './channel-plugin-extensions'
 import { supportsResponsesWebSocket } from './responses-websocket'
 
@@ -261,7 +255,6 @@ export const channelFormSchema = z
       .optional()
       .refine(isOptionalJsonObject, ERROR_MESSAGES.INVALID_JSON),
     advanced_custom: z.string().optional(),
-    mulerouter: z.string().optional(),
     other: z.string().optional(),
     // Multi-key options (not sent to backend directly)
     multi_key_mode: z.enum(['single', 'batch', 'multi_to_single']).optional(),
@@ -341,13 +334,6 @@ export const channelFormSchema = z
       !data.task_plugin_key?.trim()
     ) {
       addRequiredIssue(ctx, 'task_plugin_key', 'Task plugin is required')
-    }
-
-    if (data.type === CHANNEL_TYPE_MULEROUTER) {
-      const muleRouterError = validateMuleRouterConfig(data.mulerouter)
-      if (muleRouterError) {
-        addRequiredIssue(ctx, 'mulerouter', muleRouterError)
-      }
     }
 
     if (data.type === CHANNEL_TYPE_ADVANCED_CUSTOM) {
@@ -526,7 +512,6 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   plugin_config: {},
   plugin_routes: {},
   plugin_config_draft: null,
-  mulerouter: '',
 }
 
 // ============================================================================
@@ -614,7 +599,6 @@ export function transformChannelToFormDefaults(
   let advancedCustom = ''
   let pluginConfig: Record<string, unknown> = {}
   let pluginRoutes: Record<string, boolean> = {}
-  let muleRouter = ''
 
   if (channel.settings) {
     try {
@@ -657,9 +641,6 @@ export function transformChannelToFormDefaults(
             (entry): entry is [string, boolean] => typeof entry[1] === 'boolean'
           )
         )
-      }
-      if (parsed.mulerouter) {
-        muleRouter = stringifyMuleRouterConfig(parsed.mulerouter)
       }
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -719,7 +700,6 @@ export function transformChannelToFormDefaults(
     plugin_config: pluginConfig,
     plugin_routes: pluginRoutes,
     plugin_config_draft: null,
-    mulerouter: muleRouter,
   }
 }
 
@@ -947,14 +927,6 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     settingsObj.plugin_routes = formData.plugin_routes
   } else {
     delete settingsObj.plugin_routes
-  }
-  if (formData.type === CHANNEL_TYPE_MULEROUTER) {
-    const muleRouterConfig = parseMuleRouterConfig(formData.mulerouter)
-    if (muleRouterConfig) {
-      settingsObj.mulerouter = muleRouterConfig
-    }
-  } else if ('mulerouter' in settingsObj) {
-    delete settingsObj.mulerouter
   }
 
   return JSON.stringify(settingsObj)
