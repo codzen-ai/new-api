@@ -150,8 +150,7 @@ type ChannelOtherSettings struct {
 	// PluginRoutes switches relay routes of a type-61 channel's plugin on or
 	// off, keyed by route (see pluginkit.RelayRouteKey). Only entries that
 	// differ from the route's default are kept.
-	PluginRoutes map[string]bool   `json:"plugin_routes,omitempty"`
-	MuleRouter   *MuleRouterConfig `json:"mulerouter,omitempty"`
+	PluginRoutes map[string]bool `json:"plugin_routes,omitempty"`
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {
