@@ -245,6 +245,14 @@ export interface LogOtherData {
     key: string
     params?: Record<string, string | number | boolean>
   }[]
+  // An upload to the file store (type=100). display_name and uri come from the
+  // stored file, so a failed upload has neither.
+  file_upload?: {
+    size_bytes?: number
+    upstream_status?: number
+    display_name?: string
+    uri?: string
+  }
   // Language-independent operation descriptor (audit/login logs).
   // Frontend renders localized content from action + params via i18n templates.
   op?: {

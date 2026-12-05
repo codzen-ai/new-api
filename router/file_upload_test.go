@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 const (
@@ -44,6 +46,11 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 		controller.FusionGCSUploadURL, constant.PPIOFileUploadKey, constant.MaxFileUploadMB, constant.MaxRequestBodyMB = previousURL, previousKey, previousLimit, previousBodyLimit
 	})
 	controller.FusionGCSUploadURL = harness.upstream.URL + "/v1/files"
+	// Upload records are kept with consume logging off, and stay out of the
+	// quota data that data export feeds.
+	previousConsumeLog, previousDataExport := common.LogConsumeEnabled, common.DataExportEnabled
+	t.Cleanup(func() { common.LogConsumeEnabled, common.DataExportEnabled = previousConsumeLog, previousDataExport })
+	common.LogConsumeEnabled, common.DataExportEnabled = false, true
 
 	const mb = 1 << 20
 	for _, testCase := range []struct {
@@ -63,15 +70,25 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 		wantBody     string
 		wantForward  bool
 		wantContains string
+		// wantLog is the content of the one file upload record the case
+		// writes; empty means none. wantLogFile and wantLogURI come from the
+		// GCS file fusion-gcs returned.
+		wantLog     string
+		wantLogFile string
+		wantLogURI  string
 	}{
 		{name: "valid token uploads to fusion-gcs", fileSize: 12, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
-			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true,
+			wantLog: "File uploaded", wantLogFile: "clip.mp4", wantLogURI: "gs://fusion-public/abc"},
 		{name: "chunked body within the limit is forwarded", fileSize: 12, chunked: true, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
-			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true,
+			wantLog: "File uploaded", wantLogFile: "clip.mp4", wantLogURI: "gs://fusion-public/abc"},
 		{name: "body above MAX_REQUEST_BODY_MB is still forwarded", fileSize: 2 * mb, bodyLimitMB: 1, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
-			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true,
+			wantLog: "File uploaded", wantLogFile: "clip.mp4", wantLogURI: "gs://fusion-public/abc"},
 		{name: "upstream error reaches the caller unchanged", fileSize: 12, upstreamStatus: http.StatusBadRequest, upstreamReply: gcsFileRejected,
-			wantStatus: http.StatusBadRequest, wantBody: gcsFileRejected, wantForward: true},
+			wantStatus: http.StatusBadRequest, wantBody: gcsFileRejected, wantForward: true,
+			wantLog: "File upload failed with upstream status 400"},
 		{name: "Content-Length above MAX_FILE_UPLOAD_MB", fileSize: mb, limitMB: 1,
 			wantStatus: http.StatusRequestEntityTooLarge},
 		{name: "chunked body growing past MAX_FILE_UPLOAD_MB", fileSize: mb, chunked: true, limitMB: 1,
@@ -107,6 +124,8 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 			contentType, body := multipartUpload(t, testCase.fileSize)
 			var before model.Token
 			require.NoError(t, model.DB.First(&before, harness.tokenID).Error)
+			var lastLog int
+			require.NoError(t, model.LOG_DB.Model(&model.Log{}).Select("COALESCE(MAX(id), 0)").Scan(&lastLog).Error)
 
 			var requestBody io.Reader = bytes.NewReader(body)
 			if testCase.chunked {
@@ -136,6 +155,26 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 			require.NoError(t, model.DB.First(&after, harness.tokenID).Error)
 			assert.Equal(t, before.RemainQuota, after.RemainQuota, "uploads are free")
 
+			var logs []model.Log
+			require.NoError(t, model.LOG_DB.Where("id > ?", lastLog).Find(&logs).Error)
+			if testCase.wantLog == "" {
+				assert.Empty(t, logs, "a rejected upload writes no log")
+			} else if assert.Len(t, logs, 1) {
+				record := logs[0]
+				assert.Equal(t, 100, record.Type, "the file upload log type")
+				assert.Equal(t, 0, record.Quota)
+				assert.Equal(t, harness.userID, record.UserId)
+				assert.Equal(t, "provider-relay", record.Username)
+				assert.Equal(t, harness.tokenID, record.TokenId)
+				assert.Equal(t, testCase.wantLog, record.Content)
+				assert.NotEmpty(t, record.RequestId)
+				upload := gjson.Get(record.Other, "file_upload")
+				assert.Equal(t, int64(len(body)), upload.Get("size_bytes").Int(), record.Other)
+				assert.Equal(t, int64(testCase.upstreamStatus), upload.Get("upstream_status").Int(), record.Other)
+				assert.Equal(t, testCase.wantLogFile, upload.Get("display_name").String(), record.Other)
+				assert.Equal(t, testCase.wantLogURI, upload.Get("uri").String(), record.Other)
+			}
+
 			// The multipart boundary tells this case's requests from late
 			// arrivals of an earlier, aborted one.
 			var forwarded []capturedRequest
@@ -162,6 +201,15 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 			}
 		})
 	}
+
+	// Upload records count toward neither consume statistics nor the quota
+	// data behind dashboards and data export.
+	stat, err := model.SumUsedQuota(0, 0, 0, "", "provider-relay", "", 0, "")
+	require.NoError(t, err)
+	assert.Equal(t, model.Stat{}, stat)
+	var quotaData int64
+	require.NoError(t, model.DB.Model(&model.QuotaData{}).Count(&quotaData).Error)
+	assert.Zero(t, quotaData)
 
 	// The other file routes stay unimplemented.
 	for _, route := range []struct{ method, path string }{

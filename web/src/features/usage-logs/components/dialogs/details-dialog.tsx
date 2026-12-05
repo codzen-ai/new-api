@@ -68,12 +68,19 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
+import {
+  formatBytes,
+  formatLogQuota,
+  formatTokens,
+  formatUseTime,
+} from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import { AuditDetailFields } from '../../audit/components/audit-detail-fields'
+import { LOG_TYPE_ENUM } from '../../constants'
 import type { UsageLog } from '../../data/schema'
 import {
   parseLogOther,
@@ -534,7 +541,7 @@ interface DetailsDialogProps {
 }
 
 export function DetailsDialog(props: DetailsDialogProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
   const other = parseLogOther(props.log.other)
   const typeConfig = getLogTypeConfig(props.log.type)
@@ -544,6 +551,10 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const isConsume = props.log.type === 2
   const isTopup = props.log.type === 1
   const isManage = props.log.type === 3
+  const fileUpload =
+    props.log.type === LOG_TYPE_ENUM.FILE_UPLOAD
+      ? other?.file_upload
+      : undefined
   const isSubscription = other?.billing_source === 'subscription'
   const isTieredBilling =
     isConsume &&
@@ -949,6 +960,29 @@ export function DetailsDialog(props: DetailsDialogProps) {
                 label={t('Reason')}
                 value={translateServerText(t, other.reason)}
               />
+            )}
+          </DetailSection>
+        )}
+
+        {fileUpload && (
+          <DetailSection label={t('File upload')}>
+            {fileUpload.display_name && (
+              <DetailRow
+                label={t('File name')}
+                value={fileUpload.display_name}
+              />
+            )}
+            {fileUpload.size_bytes != null && (
+              <DetailRow
+                label={t('Size')}
+                value={formatBytes(
+                  fileUpload.size_bytes,
+                  toIntlLocale(i18n.resolvedLanguage || i18n.language)
+                )}
+              />
+            )}
+            {fileUpload.uri && (
+              <DetailRow label={t('File URI')} value={fileUpload.uri} mono />
             )}
           </DetailSection>
         )}
