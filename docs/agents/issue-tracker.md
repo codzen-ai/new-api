@@ -22,7 +22,7 @@ When a plan is bigger, split it into several specs in dependency order (each its
 
 ## Specs
 
-- **Publish a spec** (`/to-spec`): `gh issue create --repo codzen-ai/new-api --label spec --title "<spec name>" --body-file <file>`. Triage labels don't apply to specs.
+- **Publish a spec** (`/to-spec`): `gh issue create --repo codzen-ai/new-api --label spec --label ready-for-agent --title "<spec name>" --body-file <file>`. A spec carries `ready-for-agent` from the start; it needs no further triage.
 - **Fetch a spec**: `gh issue view <n> --repo codzen-ai/new-api --json number,title,body,labels,comments`; list its tickets with `gh api repos/codzen-ai/new-api/issues/<n>/sub_issues --jq '.[] | {number, title, state, labels: [.labels[].name]}'`.
 - **Update a spec**: `gh issue edit <n> --repo codzen-ai/new-api --body-file <file>` with the whole new body; say what changed in a comment (`gh issue comment`), so the history is readable.
 - **Spec work started / finished**: assign the spec (`--add-assignee @me`) when the first ticket is claimed. It closes with its pull request (below); if every ticket is closed some other way, close it with `gh issue close <n> --repo codzen-ai/new-api --comment "..."`. "Close the spec" means this.
