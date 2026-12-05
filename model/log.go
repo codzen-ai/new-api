@@ -89,6 +89,8 @@ const (
 	LogTypeError   = 5
 	LogTypeRefund  = 6
 	LogTypeLogin   = 7
+	// The fork numbers its own log types from 100 (ADR-0004).
+	LogTypeFileUpload = 100
 )
 
 func ensureLogRequestId(log *Log) {
@@ -318,6 +320,48 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 	}
 	err := createLog(log)
 	if err != nil {
+		logger.LogError(c, common.LogText("failed to record log: %s", err.Error()))
+	}
+}
+
+// FileUpload is what a file upload record keeps of one upload to fusion-gcs.
+// DisplayName and URI come from the GCS file fusion-gcs returned, so a failed
+// upload has neither.
+type FileUpload struct {
+	SizeBytes      int64  `json:"size_bytes"`
+	UpstreamStatus int    `json:"upstream_status"`
+	DisplayName    string `json:"display_name,omitempty"`
+	URI            string `json:"uri,omitempty"`
+}
+
+// RecordFileUploadLog records an upload that fusion-gcs answered, successful
+// or not. It costs no quota and is kept whether or not consume logging is on;
+// statistics and data export read consume records only, so it never counts
+// toward them.
+func RecordFileUploadLog(c *gin.Context, userId int, upload FileUpload) {
+	content := common.NewMessage("File uploaded")
+	if upload.UpstreamStatus < 200 || upload.UpstreamStatus > 299 {
+		content = common.NewMessage("File upload failed with upstream status {{status}}", map[string]any{"status": upload.UpstreamStatus})
+	}
+	other := NewLogOther()
+	other.SetPublic("file_upload", upload)
+	ip := ""
+	if setting, err := GetUserSetting(userId, false); err == nil && setting.RecordIpLog {
+		ip = c.ClientIP()
+	}
+	log := &Log{
+		UserId:    userId,
+		Username:  c.GetString("username"),
+		CreatedAt: common.GetTimestamp(),
+		Type:      LogTypeFileUpload,
+		Content:   other.setContent([]*common.Message{content}),
+		TokenName: c.GetString("token_name"),
+		TokenId:   c.GetInt("token_id"),
+		Ip:        ip,
+		RequestId: c.GetString(common.RequestIdKey),
+		Other:     other.JSONString(),
+	}
+	if err := createLog(log); err != nil {
 		logger.LogError(c, common.LogText("failed to record log: %s", err.Error()))
 	}
 }

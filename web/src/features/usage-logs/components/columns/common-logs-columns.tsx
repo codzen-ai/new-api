@@ -47,13 +47,18 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { taskUsageUnitLabel } from '@/features/pricing/lib/task-price-display'
 import type { BillingUsageSchema } from '@/features/pricing/types'
+import { toIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
-import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
+import {
+  formatBytes,
+  formatLogQuota,
+  formatTimestampToDate,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { LOG_TYPE_ALL_VALUE } from '../../constants'
+import { LOG_TYPE_ALL_VALUE, LOG_TYPE_ENUM } from '../../constants'
 import type { UsageLog } from '../../data/schema'
 import {
   formatModelName,
@@ -146,6 +151,25 @@ function buildTypeDetailSegments(
 
   if (log.type === 6) {
     return [{ text: t('Async task refund') }]
+  }
+
+  if (log.type === LOG_TYPE_ENUM.FILE_UPLOAD) {
+    const upload = other?.file_upload
+    const status = upload?.upstream_status ?? 0
+    const segments: DetailSegment[] = []
+    if (upload?.display_name) segments.push({ text: upload.display_name })
+    const result = renderLogContent(other, t)
+    if (result) {
+      segments.push({ text: result, danger: status < 200 || status > 299 })
+    }
+    if (upload?.size_bytes != null) {
+      segments.push({
+        text: formatBytes(upload.size_bytes, toIntlLocale(language)),
+        muted: true,
+      })
+    }
+    if (upload?.uri) segments.push({ text: upload.uri, muted: true })
+    return segments
   }
 
   if (log.type !== 2) return []

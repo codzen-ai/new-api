@@ -7822,6 +7822,12 @@
     "{{on}} of {{total}} on": "已开启 {{on}}/{{total}}",
     "Nested JSON: group →": "嵌套 JSON：分组 →",
     "Per-group model ratio": "分组模型倍率",
-    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "就是这个模型在这个分组的分组倍率：它取代分组倍率和分组间覆盖，模型自身的定价方式（全局模型倍率、固定价或计费表达式）不变。"
+    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "就是这个模型在这个分组的分组倍率：它取代分组倍率和分组间覆盖，模型自身的定价方式（全局模型倍率、固定价或计费表达式）不变。",
+    "File upload": "文件上传",
+    "File uploaded": "文件已上传",
+    "File upload failed with upstream status {{status}}": "文件上传失败，上游状态码 {{status}}",
+    "File name": "文件名",
+    "Size": "大小",
+    "File URI": "文件地址"
   }
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
 
 	"github.com/gin-gonic/gin"
@@ -102,8 +103,19 @@ func RelayFileUpload(c *gin.Context) {
 	}
 	c.Status(response.StatusCode)
 	_, _ = c.Writer.Write(reply)
-	// The upload reached fusion-gcs: body.size.Load() bytes went up, and
-	// response.StatusCode with reply (a GCS file on success) came back.
+
+	upload := model.FileUpload{SizeBytes: body.size.Load(), UpstreamStatus: response.StatusCode}
+	if response.StatusCode >= 200 && response.StatusCode <= 299 {
+		var file struct {
+			DisplayName string `json:"displayName"`
+			URI         string `json:"uri"`
+		}
+		if err := common.Unmarshal(reply, &file); err != nil {
+			logger.LogWarn(c, common.LogText("file upload: parse fusion-gcs reply: %s", err.Error()))
+		}
+		upload.DisplayName, upload.URI = file.DisplayName, file.URI
+	}
+	model.RecordFileUploadLog(c, c.GetInt("id"), upload)
 }
 
 func abortFileUpload(c *gin.Context, status int, code string, message string) {
