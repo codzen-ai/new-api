@@ -187,7 +187,7 @@ function getSortPrice(
   if (!isTokenBasedModel(model) || isUnconfiguredTaskUsageModel(model)) {
     return undefined
   }
-  return calculateTokenPrice(model, kind, 1)
+  return calculateTokenPrice(model, kind, model.model_ratio)
 }
 
 function compareModelNames(a: PricingModel, b: PricingModel): number {
