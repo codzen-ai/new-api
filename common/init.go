@@ -192,6 +192,8 @@ func initConstantEnv() {
 	constant.StreamScannerMaxBufferMB = GetEnvOrDefault("STREAM_SCANNER_MAX_BUFFER_MB", 128)
 	// MaxRequestBodyMB 请求体最大大小（解压后），用于防止超大请求/zip bomb导致内存暴涨
 	constant.MaxRequestBodyMB = GetEnvOrDefault("MAX_REQUEST_BODY_MB", 128)
+	constant.MaxFileUploadMB = GetEnvOrDefault("MAX_FILE_UPLOAD_MB", 1024)
+	constant.PPIOFileUploadKey = os.Getenv("PPIO_FILE_UPLOAD_KEY")
 	constant.PluginMemoryLimitMB = GetEnvOrDefault("PLUGIN_MEMORY_LIMIT_MB", 512)
 	constant.PluginConcurrency = GetEnvOrDefault("PLUGIN_CONCURRENCY", 0)
 	constant.PluginMaxParked = GetEnvOrDefault("PLUGIN_MAX_PARKED", 0)

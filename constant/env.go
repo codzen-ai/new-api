@@ -11,6 +11,13 @@ var GetMediaTokenNotStream bool
 var UpdateTask bool
 var MaxRequestBodyMB int
 
+// MaxFileUploadMB bounds the body of one POST /v1/files upload, in MiB.
+var MaxFileUploadMB int
+
+// PPIOFileUploadKey is the PPIO key POST /v1/files uploads to fusion-gcs
+// with; empty means uploads are not enabled.
+var PPIOFileUploadKey string
+
 // PluginMemoryLimitMB is the memory the JavaScript of one plugin hook call may
 // keep, in MiB; 0 means no limit.
 var PluginMemoryLimitMB = 512
