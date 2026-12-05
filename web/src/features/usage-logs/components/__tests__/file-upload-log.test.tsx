@@ -42,6 +42,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import en from '@/i18n/locales/en.json'
+import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 
 import type { UsageLog } from '../../data/schema'
@@ -153,11 +154,11 @@ function DetailsCell(props: { log: UsageLog }) {
   return flexRender(cell.column.columnDef.cell, cell.getContext())
 }
 
-async function renderDetails(other: LogOtherData) {
+async function renderDetails(other: LogOtherData, lng = 'en') {
   const i18n = createInstance()
   await i18n.init({
-    lng: 'en',
-    resources: { en },
+    lng,
+    resources: { en, zh },
     interpolation: { escapeValue: false },
   })
   render(
@@ -174,6 +175,7 @@ it('shows the file name, size, gs:// URI and result of a successful upload', asy
     content_parts: [{ key: 'File uploaded' }],
     file_upload: {
       size_bytes: 1_500_000,
+      succeeded: true,
       upstream_status: 200,
       display_name: 'clip.mp4',
       uri: 'gs://fusion-public/abc',
@@ -197,7 +199,7 @@ it('leads a failed upload with its upstream status', async () => {
         params: { status: 400 },
       },
     ],
-    file_upload: { size_bytes: 2048, upstream_status: 400 },
+    file_upload: { size_bytes: 2048, succeeded: false, upstream_status: 400 },
   })
 
   expect(
@@ -205,4 +207,20 @@ it('leads a failed upload with its upstream status', async () => {
       name: /^File upload failed with upstream status 400/,
     })
   ).toBeVisible()
+})
+
+it('shows an upload the file service never answered as failed, in the viewer language', async () => {
+  await renderDetails(
+    {
+      content_parts: [
+        { key: 'File upload failed: the file storage service did not reply' },
+      ],
+      file_upload: { size_bytes: 2048, succeeded: false },
+    },
+    'zh'
+  )
+
+  const result = screen.getByText('文件上传失败：文件存储服务没有响应')
+  expect(result).toBeVisible()
+  expect(result).toHaveClass('text-red-600')
 })

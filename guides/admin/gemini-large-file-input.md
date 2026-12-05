@@ -13,11 +13,11 @@ Gemini 用 `inlineData` 内联文件时单次请求最多 100 MB。更大的音�
 
 上传这一步的要点：
 
-- 只挂令牌鉴权和限流，**不经过选渠道**（`Distribute` 会把整个请求体读进缓存找模型名），所以不检查令牌的模型白名单和用户分组，也不用在后台建渠道。
+- 只挂令牌鉴权（`TokenAuth`）和模型请求限流（`ModelRequestRateLimit`），**不经过选渠道**（`Distribute` 会把整个请求体读进缓存找模型名），所以不检查令牌的模型白名单，也不用在后台建渠道。令牌鉴权本身的检查照旧：令牌指定了分组时，这个分组必须是用户可用、且仍在分组倍率里的分组，否则返回 403。
 - 网关不解析 multipart，不缓存请求体，边读边转发：传 1 GB 文件不占 1 GB 内存或磁盘，也不受 `MAX_REQUEST_BODY_MB` 限制。请求带 `Content-Encoding` 时网关不解压，原样带给 fusion-gcs，大小上限按压缩后的字节算。
 - 调用方的鉴权头被替换成 `Authorization: Bearer {PPIO_FILE_UPLOAD_KEY}`，调用方看不到这个 key。
 - 网关调 fusion-gcs 用单独的 HTTP 客户端，整个请求超时 30 分钟，不套用转发模型请求的超时设置。
-- 上传不收费、不扣额度，不限同时上传数，只受全局限流约束。没有删除、查询、列出：`GET /v1/files`、`DELETE /v1/files/:id`、`GET /v1/files/:id/content` 返回 501。
+- 上传不收费、不扣额度，不限同时上传数。启用了模型请求限流时，每次上传按一次模型请求计入该用户（或配置了独立限流的分组）的计数，超限返回 429。没有删除、查询、列出：`GET /v1/files`、`DELETE /v1/files/:id`、`GET /v1/files/:id/content` 返回 501。
 
 ## 配置
 
@@ -54,12 +54,13 @@ OpenAI 格式（`/v1/chat/completions`）不支持 `gs://`：网关会把它当 
 
 ## 日志类型 100：文件上传
 
-每次 fusion-gcs 应答了的上传（2xx 或上游错误）写一条类型 100 的日志（`model.LogTypeFileUpload`，fork 自己的日志类型从 100 编号，见 [ADR-0004](../../docs/adr/0004-fork-log-types-start-at-100.md)）：
+每次转发给 fusion-gcs 的上传写一条类型 100 的日志，无论 fusion-gcs 返回 2xx、上游错误还是没有应答（`model.LogTypeFileUpload`，fork 自己的日志类型从 100 编号，见 [ADR-0004](../../docs/adr/0004-fork-log-types-start-at-100.md)）：
 
 - `quota` 为 0；不受消费日志开关影响，关掉也照样记录。
-- 内容是 “File uploaded” 或 “File upload failed with upstream status 400” 这样的句子，按查看者语言显示。
-- `other.file_upload` 记 `size_bytes`（整个 multipart 请求体的字节数，比文件略大）、`upstream_status`，成功时再记 `display_name` 和 `uri`。失败时没有文件名，因为网关不解析 multipart。
-- 不写记录的情况：401、413、501，以及 fusion-gcs 没有应答（网络错误或超时，返回 502）。
-- 不计入消费统计、RPM/TPM、额度看板和数据导出；使用日志列表和日志 / 对账单导出在“全部类型”或“文件上传”筛选下会列出这些记录，金额为 0。
+- 内容是 “File uploaded”、“File upload failed with upstream status 400”，或 fusion-gcs 没有应答时的 “File upload failed: the file storage service did not reply”，按查看者语言显示。
+- `other.file_upload` 记 `size_bytes`（整个 multipart 请求体的字节数，比文件略大）、`succeeded`（fusion-gcs 是否返回 2xx）、`upstream_status`（fusion-gcs 的状态码），成功时再记 `display_name` 和 `uri`。失败时没有文件名，因为网关不解析 multipart。
+- fusion-gcs 没有应答（网络错误、超时或读不完返回内容，调用方收到 502；网关构造请求失败时是 500）时没有 `upstream_status`，`size_bytes` 取请求的 `Content-Length`，分块传输时取已经读到的字节数。
+- 不写记录的情况：401、403、413、429、501，这些请求在转发前就被拒绝。
+- 不计入消费统计、RPM/TPM、额度看板（`quota_data`）。使用日志列表在“全部类型”下照常列出这些记录；日志导出和对账单导出在“全部类型”下不包含它们，类型选“文件上传”时才导出，金额为 0。
 
 在使用日志里按类型“文件上传”筛选，管理员看全部用户，普通用户看自己的。

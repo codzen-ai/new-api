@@ -245,10 +245,12 @@ export interface LogOtherData {
     key: string
     params?: Record<string, string | number | boolean>
   }[]
-  // An upload to the file store (type=100). display_name and uri come from the
-  // stored file, so a failed upload has neither.
+  // An upload to fusion-gcs (type=100). upstream_status is absent when
+  // fusion-gcs never answered; display_name and uri come from the GCS file it
+  // returned, so a failed upload has neither.
   file_upload?: {
     size_bytes?: number
+    succeeded?: boolean
     upstream_status?: number
     display_name?: string
     uri?: string

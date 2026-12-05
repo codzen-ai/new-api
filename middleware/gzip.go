@@ -24,7 +24,9 @@ func (rc *readCloser) Close() error {
 }
 
 // fileUploadRoute is the route of POST /v1/files (router/relay-router.go),
-// whose body streams to fusion-gcs under MAX_FILE_UPLOAD_MB instead.
+// whose body streams to fusion-gcs under MAX_FILE_UPLOAD_MB instead. The
+// router registers it relative to its /v1 group; TestFileUploadForwardsToFusionGCS
+// ("body above MAX_REQUEST_BODY_MB is still forwarded") fails if the two drift.
 const fileUploadRoute = "/v1/files"
 
 func DecompressRequestMiddleware() gin.HandlerFunc {

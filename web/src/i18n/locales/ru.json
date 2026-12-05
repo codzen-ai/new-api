@@ -7826,6 +7826,7 @@
     "File upload": "Загрузка файла",
     "File uploaded": "Файл загружен",
     "File upload failed with upstream status {{status}}": "Не удалось загрузить файл, статус вышестоящего сервиса {{status}}",
+    "File upload failed: the file storage service did not reply": "Не удалось загрузить файл: служба хранения файлов не ответила",
     "File name": "Имя файла",
     "Size": "Размер",
     "File URI": "URI файла"

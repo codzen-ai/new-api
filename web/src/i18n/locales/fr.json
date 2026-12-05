@@ -7826,6 +7826,7 @@
     "File upload": "Téléversement de fichier",
     "File uploaded": "Fichier téléversé",
     "File upload failed with upstream status {{status}}": "Échec du téléversement du fichier, statut amont {{status}}",
+    "File upload failed: the file storage service did not reply": "Échec du téléversement du fichier : le service de stockage de fichiers n'a pas répondu",
     "File name": "Nom du fichier",
     "Size": "Taille",
     "File URI": "URI du fichier"
