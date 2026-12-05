@@ -155,13 +155,10 @@ function buildTypeDetailSegments(
 
   if (log.type === LOG_TYPE_ENUM.FILE_UPLOAD) {
     const upload = other?.file_upload
-    const status = upload?.upstream_status ?? 0
     const segments: DetailSegment[] = []
     if (upload?.display_name) segments.push({ text: upload.display_name })
     const result = renderLogContent(other, t)
-    if (result) {
-      segments.push({ text: result, danger: status < 200 || status > 299 })
-    }
+    if (result) segments.push({ text: result, danger: !upload?.succeeded })
     if (upload?.size_bytes != null) {
       segments.push({
         text: formatBytes(upload.size_bytes, toIntlLocale(language)),

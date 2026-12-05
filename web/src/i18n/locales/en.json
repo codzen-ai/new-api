@@ -7826,6 +7826,7 @@
     "File upload": "File upload",
     "File uploaded": "File uploaded",
     "File upload failed with upstream status {{status}}": "File upload failed with upstream status {{status}}",
+    "File upload failed: the file storage service did not reply": "File upload failed: the file storage service did not reply",
     "File name": "File name",
     "Size": "Size",
     "File URI": "File URI"

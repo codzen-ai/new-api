@@ -937,4 +937,5 @@ export const STATIC_I18N_KEYS = [
   // File upload log content (type=100), written by the gateway.
   'File uploaded',
   'File upload failed with upstream status {{status}}',
+  'File upload failed: the file storage service did not reply',
 ] as const

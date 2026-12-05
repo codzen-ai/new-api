@@ -56,17 +56,27 @@ func RelayFileUpload(c *gin.Context) {
 		return
 	}
 	limit := int64(constant.MaxFileUploadMB) << 20
-	tooLarge := i18n.T(c, i18n.MsgRelayFileUploadTooLarge, map[string]any{"Limit": constant.MaxFileUploadMB})
+	tooLargeMessage := i18n.T(c, i18n.MsgRelayFileUploadTooLarge, map[string]any{"Limit": constant.MaxFileUploadMB})
 	if c.Request.ContentLength > limit {
-		abortFileUpload(c, http.StatusRequestEntityTooLarge, "file_too_large", tooLarge)
+		abortFileUpload(c, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMessage)
 		return
 	}
 
 	body := &uploadBody{reader: c.Request.Body, limit: limit}
+	// An upload fusion-gcs never answered is recorded too, with the size the
+	// caller declared, or the bytes read so far when the body is chunked.
+	failedWithoutReply := func(status int, code types.ErrorCode) {
+		size := c.Request.ContentLength
+		if size < 0 {
+			size = body.size.Load()
+		}
+		abortFileUpload(c, status, string(code), i18n.T(c, i18n.MsgRelayFileUploadFailed))
+		model.RecordFileUploadLog(c, c.GetInt("id"), model.FileUpload{SizeBytes: size})
+	}
 	request, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, FusionGCSUploadURL, body)
 	if err != nil {
 		logger.LogError(c, common.LogText("file upload: build request: %s", err.Error()))
-		abortFileUpload(c, http.StatusInternalServerError, string(types.ErrorCodeDoRequestFailed), i18n.T(c, i18n.MsgRelayFileUploadFailed))
+		failedWithoutReply(http.StatusInternalServerError, types.ErrorCodeDoRequestFailed)
 		return
 	}
 	// The multipart body is not parsed: its length and boundary travel as sent.
@@ -82,19 +92,19 @@ func RelayFileUpload(c *gin.Context) {
 		if response != nil {
 			_ = response.Body.Close()
 		}
-		abortFileUpload(c, http.StatusRequestEntityTooLarge, "file_too_large", tooLarge)
+		abortFileUpload(c, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMessage)
 		return
 	}
 	if err != nil {
 		logger.LogError(c, common.LogText("file upload: fusion-gcs request failed: %s", err.Error()))
-		abortFileUpload(c, http.StatusBadGateway, string(types.ErrorCodeDoRequestFailed), i18n.T(c, i18n.MsgRelayFileUploadFailed))
+		failedWithoutReply(http.StatusBadGateway, types.ErrorCodeDoRequestFailed)
 		return
 	}
 	defer response.Body.Close()
 	reply, err := io.ReadAll(response.Body)
 	if err != nil {
 		logger.LogError(c, common.LogText("file upload: read fusion-gcs reply: %s", err.Error()))
-		abortFileUpload(c, http.StatusBadGateway, string(types.ErrorCodeReadResponseBodyFailed), i18n.T(c, i18n.MsgRelayFileUploadFailed))
+		failedWithoutReply(http.StatusBadGateway, types.ErrorCodeReadResponseBodyFailed)
 		return
 	}
 
@@ -104,8 +114,12 @@ func RelayFileUpload(c *gin.Context) {
 	c.Status(response.StatusCode)
 	_, _ = c.Writer.Write(reply)
 
-	upload := model.FileUpload{SizeBytes: body.size.Load(), UpstreamStatus: response.StatusCode}
-	if response.StatusCode >= 200 && response.StatusCode <= 299 {
+	upload := model.FileUpload{
+		SizeBytes:      body.size.Load(),
+		Succeeded:      response.StatusCode >= 200 && response.StatusCode <= 299,
+		UpstreamStatus: response.StatusCode,
+	}
+	if upload.Succeeded {
 		var file struct {
 			DisplayName string `json:"displayName"`
 			URI         string `json:"uri"`

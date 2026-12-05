@@ -7826,6 +7826,7 @@
     "File upload": "檔案上傳",
     "File uploaded": "檔案已上傳",
     "File upload failed with upstream status {{status}}": "檔案上傳失敗，上游狀態碼 {{status}}",
+    "File upload failed: the file storage service did not reply": "檔案上傳失敗：檔案儲存服務沒有回應",
     "File name": "檔案名稱",
     "Size": "大小",
     "File URI": "檔案位址"

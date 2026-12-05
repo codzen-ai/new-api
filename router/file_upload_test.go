@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/model"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -22,6 +24,7 @@ const (
 	fileUploadKey   = "ppio-upload-key"
 	gcsFileReply    = `{"name":"files/abc","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"12","createTime":"2026-12-05T00:00:00Z","expirationTime":"2026-12-06T00:00:00Z","uri":"gs://fusion-public/abc","state":"ACTIVE"}`
 	gcsFileRejected = `{"error":{"code":400,"message":"unsupported file"}}`
+	noReplyLog      = "File upload failed: the file storage service did not reply"
 )
 
 // multipartUpload is a body in the shape PPIO documents: a file and its
@@ -62,6 +65,9 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 		uploadKey   string
 		limitMB     int
 		bodyLimitMB int
+		// upstreamURL replaces the fusion-gcs address: "unreachable" is a
+		// closed server, "invalid" cannot make a request.
+		upstreamURL string
 		// upstreamStatus and upstreamReply are what fusion-gcs answers.
 		upstreamStatus int
 		upstreamReply  string
@@ -89,6 +95,10 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 		{name: "upstream error reaches the caller unchanged", fileSize: 12, upstreamStatus: http.StatusBadRequest, upstreamReply: gcsFileRejected,
 			wantStatus: http.StatusBadRequest, wantBody: gcsFileRejected, wantForward: true,
 			wantLog: "File upload failed with upstream status 400"},
+		{name: "fusion-gcs never answers", fileSize: 12, upstreamURL: "unreachable",
+			wantStatus: http.StatusBadGateway, wantLog: noReplyLog},
+		{name: "request to fusion-gcs cannot be built", fileSize: 12, upstreamURL: "invalid",
+			wantStatus: http.StatusInternalServerError, wantLog: noReplyLog},
 		{name: "Content-Length above MAX_FILE_UPLOAD_MB", fileSize: mb, limitMB: 1,
 			wantStatus: http.StatusRequestEntityTooLarge},
 		{name: "chunked body growing past MAX_FILE_UPLOAD_MB", fileSize: mb, chunked: true, limitMB: 1,
@@ -104,6 +114,15 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(testCase.upstreamStatus)
 				_, _ = io.WriteString(w, testCase.upstreamReply)
+			}
+			controller.FusionGCSUploadURL = harness.upstream.URL + "/v1/files"
+			switch testCase.upstreamURL {
+			case "unreachable":
+				closed := httptest.NewServer(http.NotFoundHandler())
+				closed.Close()
+				controller.FusionGCSUploadURL = closed.URL + "/v1/files"
+			case "invalid":
+				controller.FusionGCSUploadURL = "://fusion-gcs"
 			}
 			constant.PPIOFileUploadKey = fileUploadKey
 			if testCase.uploadKey == "-" {
@@ -170,6 +189,7 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 				assert.NotEmpty(t, record.RequestId)
 				upload := gjson.Get(record.Other, "file_upload")
 				assert.Equal(t, int64(len(body)), upload.Get("size_bytes").Int(), record.Other)
+				assert.Equal(t, testCase.wantLog == "File uploaded", upload.Get("succeeded").Bool(), record.Other)
 				assert.Equal(t, int64(testCase.upstreamStatus), upload.Get("upstream_status").Int(), record.Other)
 				assert.Equal(t, testCase.wantLogFile, upload.Get("display_name").String(), record.Other)
 				assert.Equal(t, testCase.wantLogURI, upload.Get("uri").String(), record.Other)
@@ -210,6 +230,24 @@ func TestFileUploadForwardsToFusionGCS(t *testing.T) {
 	var quotaData int64
 	require.NoError(t, model.DB.Model(&model.QuotaData{}).Count(&quotaData).Error)
 	assert.Zero(t, quotaData)
+
+	// Upload records stay out of the log export and the statement unless the
+	// file upload type is asked for.
+	export := func(handler gin.HandlerFunc, query string) []string {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "/api/log/export?"+query, nil)
+		ctx.Set("id", harness.userID)
+		ctx.Set("role", common.RoleRootUser)
+		handler(ctx)
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		return strings.Split(strings.TrimSpace(strings.TrimPrefix(recorder.Body.String(), "\ufeff")), "\n")
+	}
+	// The log export ends with a result line, the statement starts with a header.
+	assert.Len(t, export(controller.ExportAllLogs, ""), 1, "all types")
+	assert.Len(t, export(controller.ExportLogStatement, ""), 1, "all types")
+	assert.Greater(t, len(export(controller.ExportAllLogs, "type=100")), 1, "the file upload type")
+	assert.Greater(t, len(export(controller.ExportLogStatement, "type=100")), 1, "the file upload type")
 
 	// The other file routes stay unimplemented.
 	for _, route := range []struct{ method, path string }{

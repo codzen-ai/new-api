@@ -7826,6 +7826,7 @@
     "File upload": "ファイルアップロード",
     "File uploaded": "ファイルをアップロードしました",
     "File upload failed with upstream status {{status}}": "ファイルのアップロードに失敗しました（上流ステータス {{status}}）",
+    "File upload failed: the file storage service did not reply": "ファイルのアップロードに失敗しました（ファイルストレージサービスから応答がありません）",
     "File name": "ファイル名",
     "Size": "サイズ",
     "File URI": "ファイル URI"
