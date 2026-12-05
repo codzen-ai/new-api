@@ -1,0 +1,185 @@
+package router
+
+import (
+	"bytes"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/controller"
+	"github.com/QuantumNous/new-api/model"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	fileUploadKey   = "ppio-upload-key"
+	gcsFileReply    = `{"name":"files/abc","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"12","createTime":"2026-12-05T00:00:00Z","expirationTime":"2026-12-06T00:00:00Z","uri":"gs://fusion-public/abc","state":"ACTIVE"}`
+	gcsFileRejected = `{"error":{"code":400,"message":"unsupported file"}}`
+)
+
+// multipartUpload is a body in the shape PPIO documents: a file and its
+// display name.
+func multipartUpload(t *testing.T, size int) (string, []byte) {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.WriteField("display_name", "clip.mp4"))
+	part, err := writer.CreateFormFile("file", "clip.mp4")
+	require.NoError(t, err)
+	_, err = part.Write(bytes.Repeat([]byte{0x5a}, size))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	return writer.FormDataContentType(), body.Bytes()
+}
+
+func TestFileUploadForwardsToFusionGCS(t *testing.T) {
+	harness := newRelayHarness(t)
+	previousURL, previousKey, previousLimit, previousBodyLimit := controller.FusionGCSUploadURL, constant.PPIOFileUploadKey, constant.MaxFileUploadMB, constant.MaxRequestBodyMB
+	t.Cleanup(func() {
+		controller.FusionGCSUploadURL, constant.PPIOFileUploadKey, constant.MaxFileUploadMB, constant.MaxRequestBodyMB = previousURL, previousKey, previousLimit, previousBodyLimit
+	})
+	controller.FusionGCSUploadURL = harness.upstream.URL + "/v1/files"
+
+	const mb = 1 << 20
+	for _, testCase := range []struct {
+		name string
+		// fileSize is the size of the file inside the multipart body.
+		fileSize    int
+		chunked     bool
+		token       string
+		uploadKey   string
+		limitMB     int
+		bodyLimitMB int
+		// upstreamStatus and upstreamReply are what fusion-gcs answers.
+		upstreamStatus int
+		upstreamReply  string
+
+		wantStatus   int
+		wantBody     string
+		wantForward  bool
+		wantContains string
+	}{
+		{name: "valid token uploads to fusion-gcs", fileSize: 12, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+		{name: "chunked body within the limit is forwarded", fileSize: 12, chunked: true, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+		{name: "body above MAX_REQUEST_BODY_MB is still forwarded", fileSize: 2 * mb, bodyLimitMB: 1, upstreamStatus: http.StatusOK, upstreamReply: gcsFileReply,
+			wantStatus: http.StatusOK, wantBody: gcsFileReply, wantForward: true},
+		{name: "upstream error reaches the caller unchanged", fileSize: 12, upstreamStatus: http.StatusBadRequest, upstreamReply: gcsFileRejected,
+			wantStatus: http.StatusBadRequest, wantBody: gcsFileRejected, wantForward: true},
+		{name: "Content-Length above MAX_FILE_UPLOAD_MB", fileSize: mb, limitMB: 1,
+			wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "chunked body growing past MAX_FILE_UPLOAD_MB", fileSize: mb, chunked: true, limitMB: 1,
+			wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "uploads not enabled without PPIO_FILE_UPLOAD_KEY", fileSize: 12, uploadKey: "-",
+			wantStatus: http.StatusNotImplemented, wantContains: "not enabled"},
+		{name: "invalid token", fileSize: 12, token: "not-a-token",
+			wantStatus: http.StatusUnauthorized},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			harness.upstream.reset()
+			harness.upstream.respond = func(w http.ResponseWriter, _ int, _ capturedRequest) {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(testCase.upstreamStatus)
+				_, _ = io.WriteString(w, testCase.upstreamReply)
+			}
+			constant.PPIOFileUploadKey = fileUploadKey
+			if testCase.uploadKey == "-" {
+				constant.PPIOFileUploadKey = ""
+			}
+			constant.MaxFileUploadMB = 1024
+			if testCase.limitMB > 0 {
+				constant.MaxFileUploadMB = testCase.limitMB
+			}
+			constant.MaxRequestBodyMB = 128
+			if testCase.bodyLimitMB > 0 {
+				constant.MaxRequestBodyMB = testCase.bodyLimitMB
+			}
+			token := relayTestToken
+			if testCase.token != "" {
+				token = testCase.token
+			}
+			contentType, body := multipartUpload(t, testCase.fileSize)
+			var before model.Token
+			require.NoError(t, model.DB.First(&before, harness.tokenID).Error)
+
+			var requestBody io.Reader = bytes.NewReader(body)
+			if testCase.chunked {
+				// A reader of unknown length makes the client send the body chunked.
+				requestBody = io.MultiReader(bytes.NewReader(body))
+			}
+			request, err := http.NewRequest(http.MethodPost, harness.gateway.URL+"/v1/files", requestBody)
+			require.NoError(t, err)
+			request.Header.Set("Authorization", "Bearer "+token)
+			request.Header.Set("Content-Type", contentType)
+			response, err := http.DefaultClient.Do(request)
+			require.NoError(t, err)
+			defer response.Body.Close()
+			received, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			harness.waitIdle(t)
+
+			assert.Equal(t, testCase.wantStatus, response.StatusCode, string(received))
+			if testCase.wantBody != "" {
+				assert.Equal(t, testCase.wantBody, string(received))
+				assert.Equal(t, "application/json; charset=utf-8", response.Header.Get("Content-Type"))
+			}
+			if testCase.wantContains != "" {
+				assert.Contains(t, string(received), testCase.wantContains)
+			}
+			var after model.Token
+			require.NoError(t, model.DB.First(&after, harness.tokenID).Error)
+			assert.Equal(t, before.RemainQuota, after.RemainQuota, "uploads are free")
+
+			// The multipart boundary tells this case's requests from late
+			// arrivals of an earlier, aborted one.
+			var forwarded []capturedRequest
+			for _, captured := range harness.upstream.captured() {
+				if captured.Header.Get("Content-Type") == contentType {
+					forwarded = append(forwarded, captured)
+				}
+			}
+			if !testCase.wantForward {
+				if !testCase.chunked {
+					assert.Empty(t, forwarded, "fusion-gcs must not be contacted")
+				}
+				return
+			}
+			require.Len(t, forwarded, 1)
+			assert.Equal(t, http.MethodPost, forwarded[0].Method)
+			assert.Equal(t, "/v1/files", forwarded[0].URL)
+			assert.True(t, bytes.Equal(body, []byte(forwarded[0].Body)), "the body reaches fusion-gcs byte for byte")
+			assert.Equal(t, contentType, forwarded[0].Header.Get("Content-Type"))
+			assert.Equal(t, "Bearer "+fileUploadKey, forwarded[0].Header.Get("Authorization"))
+			assert.False(t, strings.Contains(strings.Join(forwarded[0].Header.Values("Authorization"), ","), relayTestToken))
+			if !testCase.chunked {
+				assert.Equal(t, int64(len(body)), forwarded[0].ContentLength)
+			}
+		})
+	}
+
+	// The other file routes stay unimplemented.
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/v1/files"},
+		{http.MethodDelete, "/v1/files/files-abc"},
+		{http.MethodGet, "/v1/files/files-abc/content"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			request, err := http.NewRequest(route.method, harness.gateway.URL+route.path, nil)
+			require.NoError(t, err)
+			request.Header.Set("Authorization", "Bearer "+relayTestToken)
+			response, err := http.DefaultClient.Do(request)
+			require.NoError(t, err)
+			defer response.Body.Close()
+			received, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusNotImplemented, response.StatusCode)
+			assert.Contains(t, string(received), "api_not_implemented")
+		})
+	}
+}
