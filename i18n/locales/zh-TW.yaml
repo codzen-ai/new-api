@@ -46,6 +46,9 @@ relay.request_rejected: "請求被策略拒絕"
 relay.request_plugin_failed: "請求處理插件執行失敗"
 relay.response_rejected: "回覆被策略中止"
 relay.upstream_no_output: "上游沒有回傳任何內容就結束了回應"
+relay.file_upload_disabled: "本站未啟用檔案上傳"
+relay.file_upload_too_large: "檔案超過上傳上限 {{.Limit}} MB"
+relay.file_upload_failed: "檔案上傳失敗，請稍後重試"
 
 # Emails and the name of the token created at registration
 user.default_token_name: "{{.Username}}的初始令牌"

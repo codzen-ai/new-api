@@ -55,10 +55,11 @@ const (
 )
 
 type capturedRequest struct {
-	Method string
-	URL    string
-	Header http.Header
-	Body   string
+	Method        string
+	URL           string
+	Header        http.Header
+	Body          string
+	ContentLength int64
 }
 
 // fakeUpstream records every request and answers with respond.
@@ -74,7 +75,7 @@ func newFakeUpstream(t *testing.T) *fakeUpstream {
 	upstream := &fakeUpstream{respond: func(w http.ResponseWriter, _ int, request capturedRequest) { writeChat(w, request) }}
 	upstream.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		request := capturedRequest{Method: r.Method, URL: r.URL.String(), Header: r.Header.Clone(), Body: string(body)}
+		request := capturedRequest{Method: r.Method, URL: r.URL.String(), Header: r.Header.Clone(), Body: string(body), ContentLength: r.ContentLength}
 		upstream.mu.Lock()
 		upstream.requests = append(upstream.requests, request)
 		attempt := len(upstream.requests)

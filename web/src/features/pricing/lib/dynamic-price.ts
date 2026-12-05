@@ -430,7 +430,7 @@ export function getDynamicPricingSummary(
     const perCallEntries: DynamicPriceEntry[] = []
     for (const variant of variants) {
       const provider = withPluginPricing(model, variant)
-      const ratio = byGroup ? getDisplayGroupRatio(provider) : 1
+      const ratio = byGroup ? getDisplayEffectiveGroupRatio(provider) : 1
       const summary = getDynamicPricingSummary(provider, display)
       if (summary) {
         if (ratio !== 1) {
@@ -697,7 +697,7 @@ export function getCardExamplePrice(
     if (!options.useProviderGroups) {
       return getCardExamplePrice(provider, options)
     }
-    const ratio = getDisplayGroupRatio(provider)
+    const ratio = getDisplayEffectiveGroupRatio(provider)
     const example = getCardExamplePrice(provider, {
       ...options,
       groupRatioMultiplier: ratio,

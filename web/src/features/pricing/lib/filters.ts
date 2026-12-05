@@ -36,7 +36,10 @@ import {
   hasTaskUsageSchema,
   isUnconfiguredTaskUsageModel,
 } from './dynamic-price'
-import { getDisplayGroupRatio, isTokenBasedModel } from './model-helpers'
+import {
+  getDisplayEffectiveGroupRatio,
+  isTokenBasedModel,
+} from './model-helpers'
 import { withBasePricing } from './plugin-pricing'
 import { calculateTokenPrice } from './price'
 
@@ -177,9 +180,10 @@ function getSortPrice(
   const allGroups = !selectedGroup || selectedGroup === FILTER_ALL
   const useProviderGroups = allGroups && hasProviderGroups(model)
   // Provider summaries already include each provider's ratio. A selected
-  // group has the same multiplier for all models, so keep its base ordering.
-  const ratio =
-    allGroups && !useProviderGroups ? getDisplayGroupRatio(model) : 1
+  // group can price a model with its own ratio, so it applies here too.
+  const ratio = useProviderGroups
+    ? 1
+    : getDisplayEffectiveGroupRatio(model, selectedGroup)
   const options = { tokenUnit: 'M' as const, useProviderGroups }
   if (kind === 'request') {
     const example = getCardExamplePrice(model, options)
@@ -204,7 +208,7 @@ function getSortPrice(
   if (!isTokenBasedModel(model) || isUnconfiguredTaskUsageModel(model)) {
     return undefined
   }
-  return calculateTokenPrice(model, kind, ratio)
+  return calculateTokenPrice(model, kind, model.model_ratio * ratio)
 }
 
 function compareModelNames(a: PricingModel, b: PricingModel): number {
