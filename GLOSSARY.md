@@ -32,3 +32,13 @@ _Avoid_: MGTV alone (that is the company), MSD, Mango
 **Vendor parameter**:
 A request field specific to one MuleRouter endpoint (such as width or prompt_extend), outside the gateway's unified task vocabulary. Clients send vendor parameters at the top level of the request or under `metadata`; both count.
 _Avoid_: Vendor field, extra parameter
+
+## Files
+
+**fusion-gcs**:
+PPIO's file storage service, reached at `gcs-share.novita.ai` (also `gcs-share.ppio.com`), whose files PPIO's Gemini models read directly by their `gs://` URI.
+_Avoid_: GCS (unqualified), file API
+
+**GCS file**:
+A file a client uploads through the gateway to fusion-gcs, referenced in a Gemini request by its `gs://` URI. It expires 24 hours after upload and is free of charge.
+_Avoid_: Gemini file (a file in Google's own File API), attachment, upload
