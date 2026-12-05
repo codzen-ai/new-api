@@ -53,6 +53,9 @@ const (
 	MsgRelayRequestRejected              = "relay.request_rejected"
 	MsgRelayRequestPluginFailed          = "relay.request_plugin_failed"
 	MsgRelayResponseRejected             = "relay.response_rejected"
+	MsgRelayFileUploadDisabled           = "relay.file_upload_disabled"
+	MsgRelayFileUploadTooLarge           = "relay.file_upload_too_large"
+	MsgRelayFileUploadFailed             = "relay.file_upload_failed"
 )
 
 // Log related messages

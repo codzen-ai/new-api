@@ -7822,6 +7822,13 @@
     "{{on}} of {{total}} on": "Đã bật {{on}}/{{total}}",
     "Nested JSON: group →": "Nested JSON: group →",
     "Per-group model ratio": "Per-group model ratio",
-    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "chính là hệ số nhóm của mô hình đó trong nhóm đó: nó thay thế hệ số nhóm và hệ số liên nhóm, còn mô hình vẫn giữ cách định giá riêng (hệ số mô hình toàn cục, giá cố định hoặc biểu thức tính phí)."
+    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "chính là hệ số nhóm của mô hình đó trong nhóm đó: nó thay thế hệ số nhóm và hệ số liên nhóm, còn mô hình vẫn giữ cách định giá riêng (hệ số mô hình toàn cục, giá cố định hoặc biểu thức tính phí).",
+    "File upload": "Tải tệp lên",
+    "File uploaded": "Đã tải tệp lên",
+    "File upload failed with upstream status {{status}}": "Tải tệp lên thất bại, mã trạng thái thượng nguồn {{status}}",
+    "File upload failed: the file storage service did not reply": "Tải tệp lên thất bại: dịch vụ lưu trữ tệp không phản hồi",
+    "File name": "Tên tệp",
+    "Size": "Kích thước",
+    "File URI": "URI tệp"
   }
 }

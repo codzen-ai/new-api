@@ -7822,6 +7822,13 @@
     "{{on}} of {{total}} on": "{{on}} sur {{total}} activées",
     "Nested JSON: group →": "Nested JSON: group →",
     "Per-group model ratio": "Per-group model ratio",
-    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "est le ratio de groupe de ce modèle dans ce groupe : il remplace le ratio de groupe et tout ratio inter-groupes, tandis que le modèle conserve sa propre tarification (ratio de modèle global, prix fixe ou expression de facturation)."
+    "is that model's group ratio in that group: it replaces the group ratio and any inter-group override, while the model keeps its own pricing (global model ratio, fixed price, or billing expression).": "est le ratio de groupe de ce modèle dans ce groupe : il remplace le ratio de groupe et tout ratio inter-groupes, tandis que le modèle conserve sa propre tarification (ratio de modèle global, prix fixe ou expression de facturation).",
+    "File upload": "Téléversement de fichier",
+    "File uploaded": "Fichier téléversé",
+    "File upload failed with upstream status {{status}}": "Échec du téléversement du fichier, statut amont {{status}}",
+    "File upload failed: the file storage service did not reply": "Échec du téléversement du fichier : le service de stockage de fichiers n'a pas répondu",
+    "File name": "Nom du fichier",
+    "Size": "Taille",
+    "File URI": "URI du fichier"
   }
 }

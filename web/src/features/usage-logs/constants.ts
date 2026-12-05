@@ -60,6 +60,8 @@ export const LOG_TYPE_ENUM = {
   ERROR: 5,
   REFUND: 6,
   LOGIN: 7,
+  // The fork numbers its own log types from 100.
+  FILE_UPLOAD: 100,
 } as const
 
 /**
@@ -98,6 +100,7 @@ export const LOG_TYPES = [
   { value: 5, label: 'Error', color: 'red' },
   { value: 6, label: 'Refund', color: 'blue' },
   { value: 7, label: 'Login', color: 'teal' },
+  { value: 100, label: 'File upload', color: 'indigo' },
 ] as const
 
 /**

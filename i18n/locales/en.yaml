@@ -44,6 +44,9 @@ relay.access_token_unsupported: "Access tokens are not supported here"
 relay.request_rejected: "Request rejected by policy"
 relay.request_plugin_failed: "A request plugin failed"
 relay.response_rejected: "Response stopped by policy"
+relay.file_upload_disabled: "File uploads are not enabled on this site"
+relay.file_upload_too_large: "The file exceeds the upload limit of {{.Limit}} MB"
+relay.file_upload_failed: "The file could not be uploaded, please try again later"
 
 # Emails and the name of the token created at registration
 user.default_token_name: "{{.Username}}'s initial token"

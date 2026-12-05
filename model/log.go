@@ -89,6 +89,8 @@ const (
 	LogTypeError   = 5
 	LogTypeRefund  = 6
 	LogTypeLogin   = 7
+	// The fork numbers its own log types from 100 (ADR-0004).
+	LogTypeFileUpload = 100
 )
 
 func ensureLogRequestId(log *Log) {
@@ -318,6 +320,55 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 	}
 	err := createLog(log)
 	if err != nil {
+		logger.LogError(c, common.LogText("failed to record log: %s", err.Error()))
+	}
+}
+
+// FileUpload is what a file upload record keeps of one upload to fusion-gcs.
+// Succeeded is whether fusion-gcs stored the GCS file. UpstreamStatus is
+// fusion-gcs's status, or 0 when it never answered. DisplayName and URI come
+// from the GCS file fusion-gcs returned, so a failed upload has neither.
+type FileUpload struct {
+	SizeBytes      int64  `json:"size_bytes"`
+	Succeeded      bool   `json:"succeeded"`
+	UpstreamStatus int    `json:"upstream_status,omitempty"`
+	DisplayName    string `json:"display_name,omitempty"`
+	URI            string `json:"uri,omitempty"`
+}
+
+// RecordFileUploadLog records one upload to fusion-gcs, successful or not. It
+// costs no quota and is kept whether or not consume logging is on. Consume
+// statistics, RPM/TPM and quota data read consume records only, and the log
+// and statement exports leave it out unless its type is asked for.
+func RecordFileUploadLog(c *gin.Context, userId int, upload FileUpload) {
+	var content *common.Message
+	switch {
+	case upload.Succeeded:
+		content = common.NewMessage("File uploaded")
+	case upload.UpstreamStatus == 0:
+		content = common.NewMessage("File upload failed: the file storage service did not reply")
+	default:
+		content = common.NewMessage("File upload failed with upstream status {{status}}", map[string]any{"status": upload.UpstreamStatus})
+	}
+	other := NewLogOther()
+	other.SetPublic("file_upload", upload)
+	ip := ""
+	if setting, err := GetUserSetting(userId, false); err == nil && setting.RecordIpLog {
+		ip = c.ClientIP()
+	}
+	log := &Log{
+		UserId:    userId,
+		Username:  c.GetString("username"),
+		CreatedAt: common.GetTimestamp(),
+		Type:      LogTypeFileUpload,
+		Content:   other.setContent([]*common.Message{content}),
+		TokenName: c.GetString("token_name"),
+		TokenId:   c.GetInt("token_id"),
+		Ip:        ip,
+		RequestId: c.GetString(common.RequestIdKey),
+		Other:     other.JSONString(),
+	}
+	if err := createLog(log); err != nil {
 		logger.LogError(c, common.LogText("failed to record log: %s", err.Error()))
 	}
 }
@@ -601,12 +652,15 @@ func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int
 
 // statementLogQuery is filter restricted to logTypes instead of filter.Type: a
 // statement exported by consume rows also carries the refunds that offset them.
-// An empty logTypes matches every type, mirroring the "all" filter in the UI.
+// An empty logTypes matches every type, mirroring the "all" filter in the UI,
+// except file upload records, which carry no charge and stay out of exports
+// unless asked for by type.
 func statementLogQuery(filter LogFilter, logTypes []int) (*gorm.DB, error) {
 	filter.Type = LogTypeUnknown
 	tx := LOG_DB
 	switch len(logTypes) {
 	case 0:
+		tx = tx.Where("logs.type <> ?", LogTypeFileUpload)
 	case 1:
 		tx = tx.Where("logs.type = ?", logTypes[0])
 	default:

@@ -148,6 +148,11 @@ func exportLogs(c *gin.Context, all bool) {
 
 	count := 0
 	writeLog := func(log *model.Log) error {
+		// File upload records carry no charge and stay out of an export of
+		// all types (the fork's log type 100).
+		if filter.Type == model.LogTypeUnknown && log.Type == model.LogTypeFileUpload {
+			return nil
+		}
 		line, err := common.Marshal(log)
 		if err != nil {
 			return err
