@@ -295,6 +295,7 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 		fast20 = "doubao-seedance-2-0-fast-260128"
 		mini20 = "doubao-seedance-2-0-mini-260615"
 		v25    = "doubao-seedance-2-5-260628"
+		v26    = "doubao-seedance-2-6-261215"
 	)
 	families := []struct {
 		models      []string
@@ -306,6 +307,8 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 		{[]string{v20}, []string{"480p", "720p", "1080p", "4k"}, []string{"resolution", "tokens", "video_input"}},
 		{[]string{fast20, mini20}, []string{"480p", "720p"}, []string{"resolution", "tokens", "video_input"}},
 		{[]string{v25}, []string{"480p", "720p", "1080p"}, []string{"resolution", "tokens", "video_input"}},
+		// Ark lists 2.6 at 720p, 1080p and 4K only; it dropped 480p.
+		{[]string{v26}, []string{"720p", "1080p", "4k"}, []string{"resolution", "tokens", "video_input"}},
 	}
 	profiled := make([]string, 0, len(plugin.Meta.Models))
 	for _, family := range families {
@@ -364,6 +367,12 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 		{"mini rejects a 1080p size", mini20, map[string]any{"size": "1920x1080"}, nil, mini20 + " resolution must be one of 480p, 720p"},
 		{"fast rejects 4k", fast20, map[string]any{"metadata": map[string]any{"resolution": "4k"}}, nil, fast20 + " resolution must be one of 480p, 720p"},
 		{"2.5 rejects 4k", v25, map[string]any{"metadata": map[string]any{"resolution": "4K"}}, nil, v25 + " resolution must be one of 480p, 720p, 1080p"},
+		{"2.6 offers 4k", v26, map[string]any{"metadata": map[string]any{"resolution": "4k"}},
+			map[string]any{"tokens": float64(972000), "resolution": "4k", "video_input": "none"}, ""},
+		{"2.6 reserves 1080p when the resolution is left to Ark", v26, map[string]any{},
+			map[string]any{"tokens": float64(243000), "resolution": "1080p", "video_input": "none"}, ""},
+		{"2.6 rejects 480p", v26, map[string]any{"metadata": map[string]any{"resolution": "480p"}}, nil, v26 + " resolution must be one of 720p, 1080p, 4k"},
+		{"2.6 rejects a 480p size", v26, map[string]any{"size": "854x480"}, nil, v26 + " resolution must be one of 720p, 1080p, 4k"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := map[string]any{"model": tc.model, "prompt": "a cat", "seconds": float64(5)}
@@ -419,6 +428,9 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 			}, float64(-1), 30 * 21600},
 			{"2.5 without a duration keeps the Ark default", v25, map[string]any{
 				"model": v25, "prompt": "a cat", "metadata": map[string]any{"resolution": "720p"},
+			}, nil, 30 * 21600},
+			{"2.6 without a duration keeps the Ark default", v26, map[string]any{
+				"model": v26, "prompt": "a cat", "metadata": map[string]any{"resolution": "720p"},
 			}, nil, 30 * 21600},
 			{"2.0 seconds from Responses or /v1/videos", v20, map[string]any{
 				"model": v20, "prompt": "a cat", "seconds": -1, "metadata": map[string]any{"resolution": "720p"},
