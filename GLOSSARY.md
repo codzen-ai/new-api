@@ -29,6 +29,10 @@ MGTV Cloud's model service at `maas-api-pub.cloud.mgtv.com`, which the mgtv task
 The plugin key `mgtv` and its display name "MGTV MaaS" name the company only to qualify the service.
 _Avoid_: MGTV alone (that is the company), MSD, Mango
 
+**tokease**:
+An upstream relay at `tokease.cn` that forwards Volcengine Ark's own video task API unchanged and bills on Ark's token count. Unlike MaaS, it is one more source of the doubao plugin's Seedance models: clients reach it under the same model names, such as `doubao-seedance-2-6-261215`, at the same prices, and it can back up other Ark channels. It routes each of its models through several lines of its own, named by a suffix such as `seedance2.6/ql10`.
+_Avoid_: tokease Seedance (as if it were a separate product)
+
 **Vendor parameter**:
 A request field specific to one MuleRouter endpoint (such as width or prompt_extend), outside the gateway's unified task vocabulary. Clients send vendor parameters at the top level of the request or under `metadata`; both count.
 _Avoid_: Vendor field, extra parameter
