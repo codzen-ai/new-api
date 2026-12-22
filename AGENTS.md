@@ -117,6 +117,7 @@ Inside `relaykit/`, use `kitutil.*` from `relaykit/relayconvert/kitutil/json.go`
 - Required database verification MUST exercise a real PostgreSQL instance. Unit tests, mocks, a successful build, or code inspection are not substitutes.
 - Treat GORM core and its PostgreSQL driver as a compatible version set: a change to one of them requires checking upstream compatibility and running the PostgreSQL verification.
 - Schema or migration changes MUST be tested both on a fresh database and by upgrading a representative database in the shape `production` runs. Run startup/migration at least twice to prove idempotency, and verify that existing data, indexes, constraints, and uniqueness guarantees are preserved. Cover the separately configured log database when the affected path is shared with or used by it.
+- A schema or data migration keeps the previous release's code working, because old relays run against the migrated database until they drain (only the master migrates). Release a breaking change in two steps: first add the new shape and write both, then remove the old shape in a later release. A change to what stored data or an option means follows the same rule.
 - Record the PostgreSQL version, commands, and results in the final handoff or pull request. If the verification cannot be run, report the blocker explicitly and do not claim the change is complete.
 - Prefer GORM methods (`Create`, `Find`, `Where`, `Updates`, etc.) over raw SQL.
 - Let GORM handle primary key generation; do not use `SERIAL` directly.

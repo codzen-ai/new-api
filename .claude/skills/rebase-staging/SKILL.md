@@ -39,9 +39,11 @@ The flow is: refresh `main` from `upstream`, rebase `staging` on top of it, forc
    git fetch origin --prune
    ```
 
-2. **Fast-forward `main` to `upstream/main`.** Do this without checking out, to avoid
+2. **Fast-forward `main` to `upstream/main`.** Record where `main` was first; the
+   migration check in step 7 diffs from it. Fast-forward without checking out, to avoid
    disturbing the working tree:
    ```
+   OLD_MAIN=$(git rev-parse main)
    git fetch upstream main:main
    ```
    If that fails because `main` isn't fast-forwardable, stop and report — `main` is a pure
@@ -73,6 +75,29 @@ The flow is: refresh `main` from `upstream`, rebase `staging` on top of it, forc
      new upstream HEAD).
    - If the project builds quickly, consider a build/test check — but only if the user asked or
      it's cheap. Don't block on it otherwise.
+
+7. **Migration check.** Only the master migrates the database, yet for a while after each
+   release old relays still run against the migrated schema. So before the push, list every
+   upstream change that reaches the database:
+   ```
+   git diff "$OLD_MAIN"..main --stat -- model/ main.go
+   git diff "$OLD_MAIN"..main -- model/ main.go
+   ```
+   Read every hunk that touches a GORM model, `migrateDB` / `migrateLOGDB`, a hand-written
+   migration in `model/`, or an `IsMasterNode` block in `main.go`, and put each in one class:
+   - **additive**: new table, new nullable or defaulted column, new plain index. Old code keeps
+     working; release as usual.
+   - **breaking**: column type change, rename or drop, new `NOT NULL` column without a default,
+     new unique constraint. Old code may fail or write conflicting rows.
+   - **semantic**: stored data or an option keeps its shape but changes meaning (example:
+     `MigrateGroupModelRatioToCoefficient`). Old relays read the new values with the old meaning
+     and bill wrongly, without any error.
+
+   The check is done when every database-touching hunk has a class. Report the list with file,
+   function and class, and have the user confirm the classes. A breaking or semantic change is
+   released at low traffic, and once the master has migrated, every old relay is replaced at
+   once instead of draining, which cuts the streams in flight; settle this with the user before
+   the push, since the push itself deploys staging.
 
 ## Force-pushing to origin
 
@@ -107,7 +132,8 @@ histories have diverged — stop and surface that instead of force-moving the po
 ## Wrap-up
 
 Report: how many upstream commits were merged in, how many custom commits were replayed,
-whether there were conflicts (and how they were resolved), and whether the push happened.
+whether there were conflicts (and how they were resolved), the migration classes from step 7,
+and whether the push happened.
 Leave the user back on the branch they started on if it wasn't `staging` — otherwise stay on
 `staging`.
 
