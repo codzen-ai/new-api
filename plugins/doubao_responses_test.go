@@ -378,6 +378,7 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 		{[]string{v20}, []string{"480p", "720p", "1080p", "4k"}, []string{"resolution", "tokens", "video_input"}},
 		{[]string{fast20, mini20, flash25}, []string{"480p", "720p"}, []string{"resolution", "tokens", "video_input"}},
 		{[]string{v25, flash26}, []string{"480p", "720p", "1080p"}, []string{"resolution", "tokens", "video_input"}},
+		// Ark lists 2.6 at 720p, 1080p and 4K only; it dropped 480p.
 		{[]string{v26}, []string{"720p", "1080p", "4k"}, []string{"resolution", "tokens", "video_input"}},
 	}
 	profiled := make([]string, 0, len(plugin.Meta.Models))
@@ -443,6 +444,11 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 		{"2.6 flash rejects overlong metadata", flash26, map[string]any{"seconds": nil, "metadata": map[string]any{"duration": 31}}, nil, "duration must be -1 or an integer between 4 and 30"},
 		{"2.6 rejects short native duration", v26, map[string]any{"vendorBody": map[string]any{"duration": 3, "content": []any{map[string]any{"type": "text", "text": "a cat"}}}}, nil, "duration must be -1 or an integer between 4 and 30"},
 		{"2.5 flash rejects fractional seconds", flash25, map[string]any{"seconds": "4.5"}, nil, "duration must be -1 or an integer between 4 and 30"},
+		{"2.6 offers 4k", v26, map[string]any{"metadata": map[string]any{"resolution": "4k"}},
+			map[string]any{"tokens": float64(972000), "resolution": "4k", "video_input": "none"}, ""},
+		{"2.6 reserves 1080p when the resolution is left to Ark", v26, map[string]any{},
+			map[string]any{"tokens": float64(243000), "resolution": "1080p", "video_input": "none"}, ""},
+		{"2.6 rejects a 480p size", v26, map[string]any{"size": "854x480"}, nil, v26 + " resolution must be one of 720p, 1080p, 4k"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := map[string]any{"model": tc.model, "prompt": "a cat", "seconds": float64(5)}
@@ -554,6 +560,9 @@ func TestDoubaoSeedanceUsageFacts(t *testing.T) {
 			}, float64(-1), 30 * 21600},
 			{"2.6 flash default duration reserves 30 seconds", flash26, map[string]any{
 				"model": flash26, "prompt": "a cat", "metadata": map[string]any{"resolution": "720p", "frames": 96},
+			}, nil, 30 * 21600},
+			{"2.6 without a duration keeps the Ark default", v26, map[string]any{
+				"model": v26, "prompt": "a cat", "metadata": map[string]any{"resolution": "720p"},
 			}, nil, 30 * 21600},
 			{"2.0 seconds from Responses or /v1/videos", v20, map[string]any{
 				"model": v20, "prompt": "a cat", "seconds": -1, "metadata": map[string]any{"resolution": "720p"},
